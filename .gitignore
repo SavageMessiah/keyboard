@@ -4,3 +4,5 @@
 /.lsp/
 /.clj-kondo/
 /.ccls-cache/
+toucan2/out
+toucan2/workspace

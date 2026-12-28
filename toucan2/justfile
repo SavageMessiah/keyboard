@@ -1,0 +1,44 @@
+set guards
+
+workspace := `realpath workspace`
+image := 'docker.io/zmkfirmware/zmk-build-arm:stable'
+run-args := f'-e ZEPHYR_BASE=/workspace/zephyr -v {{workspace}}:/workspace -w /workspace {{image}}'
+
+combos:
+  cd config && bb combos.clj
+
+copy:
+  mkdir -p {{workspace}}
+  cp -r config/ {{workspace}}
+
+clean:
+  rm -rf {{workspace}}
+
+init: copy
+  ?[[ ! -d {{workspace}}/.west ]]
+  podman run {{run-args}} sh -c 'west init -l /workspace/config && west update'
+
+build-left: init combos
+  podman run {{run-args}} sh -c 'west zephyr-export && west build -s zmk/app -d build/left -b seeeduino_xiao_ble -- -DSHIELD="toucan_left rgbled_adapter nice_view_gem" -DZMK_CONFIG=/workspace/config'
+  mkdir -p out
+  cp {{workspace}}/build/left/zephyr/zmk.uf2 out/left.uf2
+
+build-right: init combos
+  podman run {{run-args}} sh -c 'west zephyr-export && west build -s zmk/app -d build/right -b seeeduino_xiao_ble -- -DSHIELD="toucan_right rgbled_adapter" -DZMK_CONFIG=/workspace/config'
+  mkdir -p out
+  cp {{workspace}}/build/right/zephyr/zmk.uf2 out/right.uf2
+
+[default]
+build: build-left build-right
+
+flash := '/run/media/me/XIAO-BOOT'
+
+mount:
+  ?[[ ! -d {{flash}} ]]
+  udisksctl mount -b /dev/disk/by-id/usb-Adafruit_nRF_UF2_AB977BE9A2F12FF0-0:0
+
+flash-left: mount
+  cp out/left.uf2 /run/media/me/XIAO-BOOT
+
+flash-right: mount
+  cp out/right.uf2 /run/media/me/XIAO-BOOT
